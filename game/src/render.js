@@ -52,22 +52,19 @@ export function cardBackHTML(opts = {}) {
   return `<div class="card back ${opts.size || ''}" ${data}${style} role="button" aria-label="Tumpukan kartu"><span class="batik"></span></div>`;
 }
 
-// Simple kampung avatar: peci or kopiah, koko shirt, warm skin tones.
+// Painterly kampung portraits (local assets, generated for this game):
+// Pak RT peci+glasses+batik, Bang Udin cap+sarong, Kang Asep kopiah+moustache,
+// Kamu in a teal koko shirt — all under the same warm hanging bulb.
+const PORTRAITS = {
+  Kamu: 'assets/kamu.jpg',
+  'Pak RT': 'assets/pak-rt.jpg',
+  'Bang Udin': 'assets/bang-udin.jpg',
+  'Kang Asep': 'assets/kang-asep.jpg',
+};
+
 export function avatarHTML(player, active) {
-  const peci = player.name === 'Kang Asep' ? '#263238' : '#212121';
-  const skin = { Kamu: '#c68642', 'Pak RT': '#a0662c', 'Bang Udin': '#8d5524', 'Kang Asep': '#e0ac69' }[player.name];
   return `<div class="avatar ${active ? 'active' : ''}" title="${player.name} — ${player.role}">
-    <svg viewBox="0 0 64 64" aria-hidden="true">
-      <circle cx="32" cy="32" r="30" fill="#f7e3b0"/>
-      <path d="M8 64 Q10 44 32 44 Q54 44 56 64 Z" fill="${player.hue}"/>
-      <path d="M26 45 L32 54 L38 45 L34 44 L32 48 L30 44 Z" fill="#fff8e1"/>
-      <circle cx="32" cy="30" r="13" fill="${skin}"/>
-      <path d="M19 26 Q20 12 32 12 Q44 12 45 26 L19 26Z" fill="${peci}"/>
-      <rect x="19" y="24" width="26" height="4" rx="2" fill="${peci}"/>
-      <circle cx="27" cy="31" r="1.8" fill="#263238"/><circle cx="37" cy="31" r="1.8" fill="#263238"/>
-      <path d="M27 38 Q32 41 37 38" stroke="#5d4037" stroke-width="2" fill="none" stroke-linecap="round"/>
-      ${player.name === 'Pak RT' ? '<path d="M24 42 Q32 46 40 42 L39 47 Q32 50 25 47Z" fill="#eceff1"/>' : ''}
-    </svg></div>`;
+    <img src="${PORTRAITS[player.name]}" alt="${player.name}" width="320" height="320"></div>`;
 }
 
 function meldsHTML(player) {
