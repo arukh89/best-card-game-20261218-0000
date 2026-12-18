@@ -1,10 +1,14 @@
-// Every screen of Cekih: Malam Hajatan. The view is a village terrace the
-// night before the wedding: pandan tikar on the floor, a warm hanging bulb,
-// janur kuning on the tent poles, kopi and pisang goreng within reach, and
-// the score kept in chalk. No felt, no chips, no neon.
+// Every screen of Cekih: Indonesian Village Rummy. The view is a village
+// terrace the night before the wedding: pandan tikar on the floor, a warm
+// hanging bulb, janur kuning on the tent poles, kopi and pisang goreng
+// within reach, and the score kept in chalk. No felt, no chips, no neon.
+// v4: the depth is readable on the table itself — big meld trays per
+// player on the tikar, a race-to-close panel with round/target/melds/
+// bonus/pull opportunity in big numbers, English-first labels with the
+// kampung words kept as flavour.
 import { SUIT_BY_ID, rankLabel, cardName } from './cards.js';
 import { openDiscards, TARGET_SCORE, MAX_ROUNDS, DIFFICULTIES } from './engine.js';
-import { pullableWith, candidateMelds } from './melds.js';
+import { pullableWith, candidateMelds, classifyMeld } from './melds.js';
 
 const PIPS = {
   2: [[1, 0], [1, 4]], 3: [[1, 0], [1, 2], [1, 4]],
@@ -49,7 +53,7 @@ export function cardHTML(card, opts = {}) {
 export function cardBackHTML(opts = {}) {
   const style = opts.style ? ` style="${opts.style}"` : '';
   const data = opts.action ? ` data-action="${opts.action}"` : '';
-  return `<div class="card back ${opts.size || ''}" ${data}${style} role="button" aria-label="Tumpukan kartu"><span class="batik"></span></div>`;
+  return `<div class="card back ${opts.size || ''}" ${data}${style} role="button" aria-label="Deck pile"><span class="batik"></span></div>`;
 }
 
 // Painterly kampung portraits (local assets, generated for this game):
@@ -62,15 +66,37 @@ const PORTRAITS = {
   'Kang Asep': 'assets/kang-asep.jpg',
 };
 
+// English-first display name; the kampung name stays as flavour.
+function displayName(player) {
+  return player.name === 'Kamu' ? 'You · Kamu' : player.name;
+}
+function shortName(player) {
+  return player.name === 'Kamu' ? 'You' : player.name;
+}
+
 export function avatarHTML(player, active) {
-  return `<div class="avatar ${active ? 'active' : ''}" title="${player.name} — ${player.role}">
+  return `<div class="avatar ${active ? 'active' : ''}" title="${displayName(player)} — ${player.role}">
     <img src="${PORTRAITS[player.name]}" alt="${player.name}" width="320" height="320"></div>`;
 }
 
-function meldsHTML(player) {
-  if (!player.melds.length) return '<div class="melds empty">belum turun</div>';
-  return `<div class="melds">${player.melds.map((meld) =>
-    `<span class="meld">${meld.map((c) => cardHTML(c, { size: 'mini' })).join('')}</span>`).join('')}</div>`;
+// One meld tray per player, laid on the tikar in front of their seat.
+// Tray cards are 58x81 (v3 mini was 40x56) so a laid run/set reads at a
+// glance; an empty tray still shows its two dashed meld slots, because
+// two melds + one closing card is the shape of the whole game.
+function trayHTML(state, idx, pos) {
+  const p = state.players[idx];
+  const active = state.turn === idx && (state.phase === 'draw' || state.phase === 'meld');
+  const melds = p.melds.map((meld) =>
+    `<span class="meld">${meld.map((c) => cardHTML(c, { size: 'tray' })).join('')}</span>`).join('');
+  const slots = p.melds.length >= 2 ? ''
+    : Array.from({ length: 2 - p.melds.length }, () =>
+      '<span class="meld-slot" aria-hidden="true"></span>').join('');
+  const note = p.melds.length ? '' : '<span class="tray-note">no meld yet</span>';
+  return `<section class="tray tray-${pos} ${active ? 'turn' : ''}"
+    aria-label="${shortName(p)} melds ${p.melds.length} of 2">
+    <header><b>${shortName(p).toUpperCase()}</b><span>MELDS ${p.melds.length}/2</span></header>
+    <div class="tray-melds">${melds}${slots}${note}</div>
+  </section>`;
 }
 
 function seatHTML(state, idx, pos) {
@@ -80,19 +106,63 @@ function seatHTML(state, idx, pos) {
     cardBackHTML({ size: 'mini', style: `transform:rotate(${(i - p.hand.length / 2) * 7}deg)` })).join('')}</div>`;
   return `<section class="seat ${pos} ${active ? 'turn' : ''}" aria-label="${p.name}">
     ${avatarHTML(p, active)}
-    <div class="nameplate"><b>${p.name}</b><span>${p.score} poin · ${p.hand.length} kartu</span></div>
-    ${backs}${meldsHTML(p)}
-    ${active ? '<div class="turn-flag">giliran</div>' : ''}
+    <div class="nameplate"><b>${displayName(p)}</b><span>${p.score} pts · ${p.hand.length} cards</span></div>
+    ${backs}
+    ${active ? `<div class="turn-flag">${idx === 0 ? 'YOUR TURN' : 'turn'}</div>` : ''}
   </section>`;
 }
 
 function scoreboardHTML(state) {
   const rows = [...state.players].map((p, i) => ({ p, i }))
     .sort((a, b) => b.p.score - a.p.score)
-    .map(({ p }) => `<tr><td>${p.name}</td><td>${p.score}</td><td>${'★'.repeat(p.tutupCount)}</td></tr>`).join('');
-  return `<aside class="chalkboard" aria-label="Papan skor">
-    <h3>Skor Begadang</h3><table>${rows}</table>
-    <p>Ronde ${Math.max(state.round, 1)}/${MAX_ROUNDS} · target ${TARGET_SCORE}</p></aside>`;
+    .map(({ p }) => `<tr><td>${shortName(p)}</td><td>${p.score}</td><td>${'★'.repeat(p.tutupCount)}</td></tr>`).join('');
+  return `<aside class="chalkboard" aria-label="Scoreboard">
+    <h3>Score · Skor</h3><table>${rows}</table>
+    <p>Round ${Math.max(state.round, 1)}/${MAX_ROUNDS} · first to ${TARGET_SCORE}</p></aside>`;
+}
+
+// What meld a pullable discard would make with the hand, in plain words:
+// "set of 9s", "run 5–7♥". Null when the discard cannot be pulled.
+function describePull(hand, card, opened) {
+  if (!pullableWith(hand, card, opened)) return null;
+  const meld = candidateMelds([...hand, card])
+    .find((m) => m.some((c) => c.id === card.id));
+  if (!meld) return 'instant meld';
+  const kind = classifyMeld(meld);
+  if (!kind) return 'instant meld';
+  if (kind.type === 'kembar') return `set of ${rankLabel(kind.rank)}s`;
+  return `run ${rankLabel(kind.low)}–${rankLabel(kind.high)}${SUIT_BY_ID[kind.suit].glyph}`;
+}
+
+// The race-to-close panel, chalk on a wooden papan at the tikar corner:
+// round, target and leader gap, your melds toward the close, the tutup
+// bonus being chased, and the live pull opportunity — big numbers, short
+// words, no text strip.
+function depthPanelHTML(state, ui) {
+  const me = state.players[0];
+  const leader = Math.max(...state.players.map((p) => p.score));
+  const toGo = Math.max(TARGET_SCORE - leader, 0);
+  const pips = '●'.repeat(Math.min(me.melds.length, 2)) +
+    '○'.repeat(Math.max(2 - me.melds.length, 0));
+  const myDraw = state.turn === 0 && state.phase === 'draw' && !ui.busy;
+  let pull = null;
+  if (myDraw) {
+    for (const card of openDiscards(state)) {
+      const what = describePull(me.hand, card, me.opened);
+      if (what) { pull = { card, what }; break; }
+    }
+  }
+  const pullLine = pull
+    ? `<p class="pull-line live">▶ PULL ${cardName(pull.card)} → ${pull.what.toUpperCase()}</p>`
+    : '<p class="pull-line">Pull a glowing discard = instant meld</p>';
+  return `<aside class="depth-panel" aria-label="Race to close">
+    <h3>Race to Close <span>★ tutup · ${toGo} pts to go</span></h3>
+    <div class="depth-grid">
+      <div><b>${Math.max(state.round, 1)}/${MAX_ROUNDS}</b><span>ROUND</span></div>
+      <div><b>${leader}/${TARGET_SCORE}</b><span>LEADER / TARGET</span></div>
+      <div><b>${pips} ${me.melds.length}/2</b><span>YOUR MELDS → CLOSE</span></div>
+      <div><b>×10</b><span>CLOSE BONUS · JOKER +500</span></div>
+    </div>${pullLine}</aside>`;
 }
 
 function centreHTML(state, ui) {
@@ -111,9 +181,9 @@ function centreHTML(state, ui) {
       <span class="plate"><i></i><i></i><i></i></span></div>
     <div class="deckpile">${cardBackHTML({ size: 'mid', action: myDraw ? 'draw' : '' })}
       <span class="deck-count">${state.deck.length}</span>
-      <label>${myDraw ? 'ambil' : 'tumpukan'}</label></div>
-    <div class="discards"><div class="discard-row">${discards || '<span class="no-discard">buangan kosong</span>'}</div>
-      <label>3 buangan terbuka${myDraw ? ' · yang menyala bisa ditarik' : ''}</label></div>
+      <label>${myDraw ? 'DRAW' : 'deck'}</label></div>
+    <div class="discards"><div class="discard-row">${discards || '<span class="no-discard">no discards yet</span>'}</div>
+      <label>${myDraw ? '3 OPEN · glowing = pull' : '3 OPEN DISCARDS'}</label></div>
   </div>`;
 }
 
@@ -123,7 +193,7 @@ function handHTML(state, ui) {
     (a.suit < b.suit ? -1 : a.suit > b.suit ? 1 : a.rank - b.rank)) : me.hand;
   const meldable = new Set(candidateMelds(me.hand).flat().map((c) => c.id));
   const n = hand.length;
-  return `<div class="hand" aria-label="Kartu Kamu">${hand.map((card, i) =>
+  return `<div class="hand" aria-label="Your hand">${hand.map((card, i) =>
     cardHTML(card, { size: 'big', selected: ui.selected.has(card.id),
       glow: state.phase === 'meld' && state.turn === 0 && meldable.has(card.id),
       action: 'card',
@@ -137,22 +207,22 @@ function controlsHTML(state, ui) {
   const canMeld = myTurn && state.phase === 'meld' && ui.selected.size >= 3;
   const canDiscard = myTurn && state.phase === 'meld' && ui.selected.size === 1;
   const jokerWarn = myTurn && me.hand.some((c) => c.joker) && state.deck.length <= 10
-    ? ' Awas: joker di tangan sisa = −100 kalau ronde beres!' : '';
+    ? ' Careful: a joker left in hand is −100 when the round ends!' : '';
   const hint = (ui.message || (state.phase === 'matchEnd'
-    ? 'Match beres. Kopi ditambah, pisang goreng dibagi.'
-    : state.phase === 'roundEnd' ? 'Ronde beres — lihat papan kapur.'
+    ? 'Match done. More kopi, pisang goreng all round.'
+    : state.phase === 'roundEnd' ? 'Round done — check the chalkboard.'
     : state.phase === 'draw' && myTurn
-    ? 'Giliranmu: ambil tumpukan atau tarik buangan yang menyala.'
+    ? 'Your turn: draw from the deck, or pull a glowing discard into a meld.'
     : state.phase === 'meld' && myTurn
-      ? 'Pilih 3+ kartu buat turun, atau 1 kartu buat dibuang.'
-      : `${state.players[state.turn].name} lagi mikir…`)) + jokerWarn;
+      ? 'Pick 3+ cards to lay a meld, or 1 card to discard.'
+      : `${state.players[state.turn].name} is thinking…`)) + jokerWarn;
   return `<div class="controls">
     <p class="hint" role="status">${hint}</p>
     <div class="buttons">
-      <button data-action="meld" ${canMeld ? '' : 'disabled'}>Turunkan Meld</button>
-      <button data-action="discard" ${canDiscard ? '' : 'disabled'}>Buang Kartu</button>
-      <button data-action="sort">Urut Kartu</button>
-      <button data-action="mute">${ui.muted ? 'Suara: Mati' : 'Suara: Hidup'}</button>
+      <button data-action="meld" ${canMeld ? '' : 'disabled'}>Lay Meld</button>
+      <button data-action="discard" ${canDiscard ? '' : 'disabled'}>Discard</button>
+      <button data-action="sort">Sort</button>
+      <button data-action="mute">${ui.muted ? 'Sound: Off' : 'Sound: On'}</button>
       <span class="seedtag">seed ${state.seed} · ${DIFFICULTIES[state.difficulty].label}</span>
     </div></div>`;
 }
@@ -172,15 +242,18 @@ export function sceneBackdrop() {
 
 export function gameHTML(state, ui) {
   const banner = state.lastEvent?.type === 'tutup' && (state.phase === 'roundEnd' || state.phase === 'matchEnd')
-    ? `<div class="tutup-banner">TUTUP! ${state.players[state.lastEvent.player].name} +${state.lastEvent.bonus}</div>` : '';
+    ? `<div class="tutup-banner">CLOSE! tutup — ${shortName(state.players[state.lastEvent.player])} +${state.lastEvent.bonus}</div>` : '';
   return `${sceneBackdrop()}
   <main class="stage">
     ${scoreboardHTML(state)}
     <div class="tikar">
-      ${seatHTML(state, 1, 'top')}${seatHTML(state, 2, 'left')}${seatHTML(state, 3, 'right')}
+      ${trayHTML(state, 1, 'top')}${trayHTML(state, 2, 'left')}
+      ${trayHTML(state, 3, 'right')}${trayHTML(state, 0, 'bottom')}
       ${centreHTML(state, ui)}
+      ${depthPanelHTML(state, ui)}
       <div class="log">${state.log.slice(0, 3).map((l) => `<p>${l}</p>`).join('')}</div>
     </div>
+    ${seatHTML(state, 1, 'top')}${seatHTML(state, 2, 'left')}${seatHTML(state, 3, 'right')}
     ${seatHTML(state, 0, 'bottom')}
     ${handHTML(state, ui)}
     ${controlsHTML(state, ui)}
@@ -194,17 +267,17 @@ function scoreTable(state) {
   const rows = [...state.players].map((p, i) => ({ p, i }))
     .sort((a, b) => b.p.score - a.p.score)
     .map(({ p, i }, rank) => `<tr class="${i === 0 ? 'me' : ''}">
-      <td>${rank + 1}. ${p.name}</td><td>${p.roundScore >= 0 ? '+' : ''}${p.roundScore}</td>
+      <td>${rank + 1}. ${shortName(p)}</td><td>${p.roundScore >= 0 ? '+' : ''}${p.roundScore}</td>
       <td><b>${p.score}</b></td><td>${'★'.repeat(p.tutupCount) || '—'}</td></tr>`).join('');
-  return `<table class="scoretable"><tr><th>Pemain</th><th>Ronde</th><th>Total</th><th>Tutup</th></tr>${rows}</table>`;
+  return `<table class="scoretable"><tr><th>Player</th><th>Round</th><th>Total</th><th>Closes ★</th></tr>${rows}</table>`;
 }
 
 function roundEndHTML(state) {
-  const who = state.roundWinner === null ? 'Tumpukan habis, ronde selesai.'
-    : `${state.players[state.roundWinner].name} tutup ronde ini!`;
+  const who = state.roundWinner === null ? 'Deck ran out — round over.'
+    : `${shortName(state.players[state.roundWinner])} closed the round! (tutup)`;
   return `<div class="overlay"><section class="panel chalk">
-    <h2>Ronde ${state.round} Beres</h2><p>${who}</p>${scoreTable(state)}
-    <button data-action="next-round" class="primary">Lanjut Ronde ${state.round + 1}</button>
+    <h2>Round ${state.round} Done</h2><p>${who}</p>${scoreTable(state)}
+    <button data-action="next-round" class="primary">Next Round ${state.round + 1}</button>
   </section></div>`;
 }
 
@@ -212,12 +285,12 @@ function matchEndHTML(state) {
   const won = state.winner === 0;
   return `<div class="overlay"><section class="panel chalk ${won ? 'win' : 'lose'}">
     <div class="end-avatars">${state.players.map((p, i) => avatarHTML(p, i === state.winner)).join('')}</div>
-    <h2>${won ? 'Kamu Juara Begadang!' : `${state.players[state.winner].name} Juara Begadang`}</h2>
-    <p>${won ? 'Pisang goreng terakhir jadi milikmu. Hajatan besok tinggal bangun pagi.'
-      : 'Kopi sudah dingin, tapi besok masih ada hajatan. Balas di match berikutnya.'}</p>
+    <h2>${won ? 'You Win the Night! Juara Begadang' : `${state.players[state.winner].name} Wins the Night`}</h2>
+    <p>${won ? 'The last pisang goreng is yours. Tomorrow: the wedding, bright and early.'
+      : 'The kopi has gone cold, but tomorrow is the hajatan. Rematch tonight?'}</p>
     ${scoreTable(state)}
-    <button data-action="rematch" class="primary">Main Lagi</button>
-    <button data-action="title">Ganti Seed / Level</button>
+    <button data-action="rematch" class="primary">Play Again</button>
+    <button data-action="title">Change Seed / Level</button>
   </section></div>`;
 }
 
@@ -229,28 +302,28 @@ export function titleHTML(ui) {
   return `${sceneBackdrop()}
   <main class="stage title-stage">
     <section class="sign">
-      <p class="sign-top">H-1 HAJATAN · BEGADANG DI TERAS</p>
-      <h1>CEKIH</h1><h2>Malam Hajatan</h2>
-      <p class="sign-sub">Remi kampung 4 orang, 7 kartu, lesehan di tikar pandan.
-      Susun seri &amp; kembar, tarik buangan lawan, tutup duluan.<br>
-      <i>Indonesian village rummy: build runs &amp; sets, pull discards, close first.</i></p>
+      <p class="sign-top">VILLAGE RUMMY · NIGHT BEFORE THE WEDDING</p>
+      <h1>CEKIH</h1><h2>Indonesian Village Rummy</h2>
+      <p class="sign-sub">Four neighbours, seven cards each, lesehan on the pandan tikar.
+      Build runs &amp; sets, pull their discards, close first for ×10.<br>
+      <i>Malam hajatan: susun seri &amp; kembar, tarik buangan, tutup duluan.</i></p>
     </section>
     <section class="tutorial">
       <article><div class="ex">${example(['hati-5', 'hati-6', 'hati-7'])}</div>
-        <b>Seri murni (pure run)</b><span>Jadian pertama wajib seri tanpa joker (atau kembar As).</span></article>
+        <b>Pure run · seri murni</b><span>Your first meld must be a joker-free run (or a set of Aces).</span></article>
       <article><div class="ex">${example(['sekop-9', 'hati-9', 'wajik-9'])}</div>
-        <b>Kembar (set)</b><span>3–4 kartu senilai. Joker liar sesudah jadian pertama.</span></article>
+        <b>Set · kembar</b><span>3–4 cards of one rank. Jokers are wild after you open.</span></article>
       <article><div class="ex">${example(['keriting-12', 'keriting-13', 'wajik-1'])}</div>
-        <b>Tutup! (close)</b><span>Buang kartu terakhir: bonus 10× nilainya. Joker tutup = +500, joker sisa −100.</span></article>
+        <b>Close! · tutup</b><span>Discard your last card: bonus ×10 its value. Joker close +500, stranded joker −100.</span></article>
     </section>
     <section class="title-controls panel">
       <div class="diff-row">${Object.entries(DIFFICULTIES).map(([id, d]) =>
         `<button data-action="difficulty" data-diff="${id}" class="${ui.difficulty === id ? 'chosen' : ''}">
           <b>${d.label}</b><span>${d.blurb}</span></button>`).join('')}</div>
-      <label class="seed-label">Seed malam ini
+      <label class="seed-label">Tonight's seed
         <input id="seed-input" value="${ui.seed}" maxlength="24" aria-label="Seed"></label>
-      <button data-action="start" class="primary big">Mulai Begadang</button>
-      <p class="title-note">Kamu lawan Pak RT, Bang Udin &amp; Kang Asep · balapan ${TARGET_SCORE} poin / ${MAX_ROUNDS} ronde · offline</p>
+      <button data-action="start" class="primary big">Start the Night · Mulai</button>
+      <p class="title-note">You vs Pak RT, Bang Udin &amp; Kang Asep · race to ${TARGET_SCORE} pts / ${MAX_ROUNDS} rounds · offline</p>
     </section>
   </main>`;
 }

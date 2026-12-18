@@ -16,9 +16,9 @@ export const PLAYERS = [
   { name: 'Kang Asep', role: 'jago kandang', hue: '#37474f', initials: 'AS' },
 ];
 export const DIFFICULTIES = {
-  santai: { label: 'Santai', blurb: 'AI ngobrol, sering lengah' },
-  normal: { label: 'Normal', blurb: 'AI ingat buangan, main rapi' },
-  begadang: { label: 'Begadang', blurb: 'AI tajam, anti ngasih makan' },
+  santai: { label: 'Relaxed · Santai', blurb: 'AI chats, often slips' },
+  normal: { label: 'Normal', blurb: 'AI remembers discards' },
+  begadang: { label: 'All-Night · Begadang', blurb: 'Sharp AI, never feeds you' },
 };
 export const TARGET_SCORE = 200;
 export const MAX_ROUNDS = 6;
@@ -57,7 +57,7 @@ export function startRound(state) {
   state.turnsThisRound = 0;
   state.roundWinner = null;
   state.lastEvent = { type: 'round', round: state.round };
-  log(state, `Ronde ${state.round} — ${state.players[state.turn].name} jalan duluan.`);
+  log(state, `Round ${state.round} — ${state.players[state.turn].name} leads.`);
   return state;
 }
 
@@ -78,7 +78,7 @@ export function drawFromDeck(state) {
   current(state).hand.push(card);
   state.phase = 'meld';
   state.lastEvent = { type: 'draw', player: state.turn, card: card.id };
-  log(state, `${current(state).name} ambil dari tumpukan.`);
+  log(state, `${current(state).name} draws from the deck.`);
   return card;
 }
 
@@ -96,7 +96,7 @@ export function pullDiscard(state, depth) {
   p.hand.push(...taken);
   state.phase = 'meld';
   state.lastEvent = { type: 'pull', player: state.turn, card: card.id, taken: taken.length };
-  log(state, `${p.name} narik buangan ${cardName(card)}${taken.length > 1 ? ` (+${taken.length - 1} di atasnya)` : ''}!`);
+  log(state, `${p.name} pulls the ${cardName(card)} discard${taken.length > 1 ? ` (+${taken.length - 1} above it)` : ''}!`);
   return card;
 }
 
@@ -111,7 +111,7 @@ export function layMeld(state, cardIds) {
   p.melds.push(cards);
   p.opened = true;
   state.lastEvent = { type: 'meld', player: state.turn, cards: cardIds };
-  log(state, `${p.name} turun ${cards.map(cardName).join(' ')}.`);
+  log(state, `${p.name} lays ${cards.map(cardName).join(' ')}.`);
   return cards;
 }
 
@@ -124,7 +124,7 @@ export function layoff(state, cardId, meldIndex) {
   p.hand = p.hand.filter((c) => c.id !== cardId);
   p.melds[meldIndex] = [...p.melds[meldIndex], card];
   state.lastEvent = { type: 'layoff', player: state.turn, card: cardId };
-  log(state, `${p.name} nempel ${cardName(card)}.`);
+  log(state, `${p.name} adds ${cardName(card)} to a meld.`);
   return card;
 }
 
@@ -146,12 +146,12 @@ export function discardCard(state, cardId) {
     p.tutupCount += 1;
     state.lastEvent = { type: 'tutup', player: state.turn, card: card.id,
       bonus: tutupBonus(card) };
-    log(state, `TUTUP! ${p.name} nutup pakai ${cardName(card)} (+${tutupBonus(card)}).`);
+    log(state, `CLOSE! tutup — ${p.name} closes with ${cardName(card)} (+${tutupBonus(card)}).`);
     endRound(state, state.turn, card);
     return card;
   }
   state.lastEvent = { type: 'discard', player: state.turn, card: card.id };
-  log(state, `${p.name} buang ${cardName(card)}.`);
+  log(state, `${p.name} discards ${cardName(card)}.`);
   if (!state.deck.length) { endRound(state, null, null); return card; }
   state.turn = (state.turn + 1) % 4;
   state.phase = 'draw';
@@ -182,7 +182,7 @@ function endRound(state, tutupPlayer, tutupCard) {
     state.phase = 'matchEnd';
     state.winner = state.players.indexOf(
       state.players.reduce((a, b) => (b.score > a.score ? b : a)));
-    log(state, `Match selesai — ${state.players[state.winner].name} juara begadang.`);
+    log(state, `Match over — ${state.players[state.winner].name} wins the night.`);
   } else {
     state.phase = 'roundEnd';
   }

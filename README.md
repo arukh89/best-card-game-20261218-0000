@@ -15,7 +15,12 @@ along too. Jokers are wild but can never be discarded, except as the tutup
 card: discard your last card with everything else melded for ten times its
 value (joker tutup = +500). Melds score plus, leftovers minus, a joker left
 in hand is −100. Melds left in hand still score plus. Race to 200 points or six rounds. The AI neighbours
-remember every discard and refuse to feed the next player. Warm hanging
+remember every discard and refuse to feed the next player. The depth is
+readable on the table: a big meld tray per player on the tikar (laid runs
+and sets, dashed slots for the melds still to come) and a chalk
+race-to-close panel — round, leader/target, your melds toward the close,
+the ×10 tutup bonus, and the live pull opportunity ("PULL 9♥ → SET OF
+9S"). English-first labels, kampung words kept as flavour. Warm hanging
 bulb, janur kuning, kopi and pisang goreng, chalk scoreboard — kampung,
 not casino. Seeded matches, three difficulties, keyboard and mouse,
 synthesized sound, no network requests.

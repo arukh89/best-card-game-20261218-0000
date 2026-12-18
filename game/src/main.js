@@ -99,7 +99,7 @@ function humanDraw(kind, depth) {
     ? app.querySelector('.deckpile .card')
     : app.querySelectorAll('.discard-row .card')[depth];
   const card = kind === 'deck' ? drawFromDeck(state) : pullDiscard(state, depth);
-  if (!card) { sfx.error(); say(kind === 'deck' ? 'Tumpukan habis.' : 'Buangan itu belum bisa ditarik — harus langsung jadi meld dengan 2+ kartu tangan.'); render(); return; }
+  if (!card) { sfx.error(); say(kind === 'deck' ? 'Deck is empty.' : 'That discard cannot be pulled yet — it must meld at once with 2+ cards in hand.'); render(); return; }
   if (kind === 'deck') sfx.draw(); else sfx.pull();
   render();
   fly(fromEl, app.querySelector('.hand'), kind === 'deck'
@@ -115,13 +115,13 @@ function humanMeld() {
     if (layoff(state, ids[0], idx)) { sfx.meld(); afterHumanActionSoft(); return; }
   }
   if (!classifyMeld(cards)) {
-    sfx.error(); say('Itu bukan seri/kembar yang sah. Seri: 3+ berurutan satu suit (As tidak ikut). Kembar: 3–4 senilai.'); render(); return;
+    sfx.error(); say('Not a legal meld. Run: 3+ consecutive, one suit (no Ace). Set: 3–4 of a rank.'); render(); return;
   }
   if (!me.opened && !isOpeningMeld(cards)) {
-    sfx.error(); say('Jadian pertama wajib seri murni tanpa joker, atau kembar As.'); render(); return;
+    sfx.error(); say('First meld must be a pure run without a joker, or a set of Aces.'); render(); return;
   }
   if (me.hand.length - ids.length < 1) {
-    sfx.error(); say('Sisakan 1 kartu buat dibuang — itu kartu tutupmu.'); render(); return;
+    sfx.error(); say('Keep 1 card to discard — that is your closing card.'); render(); return;
   }
   if (layMeld(state, ids)) { sfx.meld(); afterHumanActionSoft(); }
 }
@@ -132,7 +132,7 @@ function humanDiscard() {
   const card = CARD_BY_ID[id];
   const me = state.players[0];
   if (card.joker && me.hand.length > 1) {
-    sfx.error(); say('Joker tidak boleh dibuang — kecuali jadi kartu tutup.'); render(); return;
+    sfx.error(); say('A joker cannot be discarded — except as your closing card.'); render(); return;
   }
   const fromEl = app.querySelector(`.hand .card[data-card="${id}"]`);
   if (discardCard(state, id)) {
@@ -228,8 +228,8 @@ function stage(shot) {
     asep.tutupCount = 1;
     state.discard = ['keriting-12', 'wajik-2', 'hati-9'].map(C);
     state.deck = state.deck.slice(0, 14);
-    state.log = ['Kang Asep buang 9♥.', 'Bang Udin turun 5♠ 6♠ 7♠.', 'Pak RT ambil dari tumpukan.'];
-    ui.message = 'Giliranmu: 9♥ menyala — tarik buat kembar 9, atau ambil tumpukan.';
+    state.log = ['Kang Asep discards 9♥.', 'Bang Udin lays 5♠ 6♠ 7♠.', 'Pak RT draws from the deck.'];
+    ui.message = 'Your turn: 9♥ is glowing — pull it for a set of 9s, or draw.';
   } else if (shot === 'victory' || shot === 'defeat') {
     state.round = 6; state.phase = 'matchEnd';
     const win = shot === 'victory';
@@ -246,7 +246,7 @@ function stage(shot) {
     state.discard = ['keriting-12', 'joker-1'].map(C);
     state.deck = state.deck.slice(0, 9);
     state.lastEvent = { type: 'tutup', player: win ? 0 : 3, card: 'joker-1', bonus: 500 };
-    state.log = [win ? 'TUTUP! Kamu nutup pakai Joker (+500).' : 'TUTUP! Kang Asep nutup pakai Joker (+500).'];
+    state.log = [win ? 'CLOSE! You close with the Joker (+500).' : 'CLOSE! Kang Asep closes with the Joker (+500).'];
   }
   render();
 }
