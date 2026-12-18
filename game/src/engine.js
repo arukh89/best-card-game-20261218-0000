@@ -158,18 +158,45 @@ export function discardCard(state, cardId) {
   return card;
 }
 
+// Live score preview: exactly what the round would pay this player if it
+// ended right now with no tutup. Melds still in hand count plus too (best
+// legal set); only the leftover deadwood is minus, and a stranded joker
+// costs 100, not a match-killing 500. roundScores is built on this, so
+// the preview on the table can never disagree with the chalkboard.
+export function scorePreview(state, playerIdx) {
+  const p = state.players[playerIdx];
+  const inHand = bestMeldSet(p.hand, p.opened);
+  const meldPoints = p.melds.flat().reduce((s, c) => s + cardPoints(c), 0)
+    + inHand.points;
+  const deadwood = inHand.deadwood.reduce((s, c) =>
+    s + (c.joker ? 100 : cardPoints(c)), 0);
+  return { meldPoints, deadwood, net: meldPoints - deadwood };
+}
+
+// Close preview: if this player can lay every card but one as legal melds
+// and discard the last as tutup, the best such close and its exact total
+// (laid + in-hand meld points + tutup bonus). Null when no close is on.
+export function closePreview(state, playerIdx) {
+  const p = state.players[playerIdx];
+  const laid = p.melds.flat().reduce((s, c) => s + cardPoints(c), 0);
+  let best = null;
+  for (const card of p.hand) {
+    const rest = p.hand.filter((c) => c.id !== card.id);
+    const inHand = bestMeldSet(rest, p.opened);
+    if (inHand.deadwood.length) continue;
+    if (!p.melds.length && !inHand.melds.length) continue;
+    const total = laid + inHand.points + tutupBonus(card);
+    if (!best || total > best.total) {
+      best = { card, bonus: tutupBonus(card), meldPoints: laid + inHand.points, total };
+    }
+  }
+  return best;
+}
+
 export function roundScores(state, tutupPlayer, tutupCard) {
   return state.players.map((p, i) => {
-    // Melds still in hand count plus too (best legal set); only the
-    // leftover deadwood is minus, and a stranded joker costs 100, not a
-    // match-killing 500.
-    const inHand = bestMeldSet(p.hand, p.opened);
-    const meldPoints = p.melds.flat().reduce((s, c) => s + cardPoints(c), 0)
-      + inHand.points;
-    const deadwood = inHand.deadwood.reduce((s, c) =>
-      s + (c.joker ? 100 : cardPoints(c)), 0);
     const bonus = i === tutupPlayer && tutupCard ? tutupBonus(tutupCard) : 0;
-    return meldPoints - deadwood + bonus;
+    return scorePreview(state, i).net + bonus;
   });
 }
 

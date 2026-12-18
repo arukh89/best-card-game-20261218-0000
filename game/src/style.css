@@ -168,6 +168,9 @@ body {
   text-align: center; }
 .pull-line.live { color: #4e2600; background: linear-gradient(#ffd54f, #ffb300);
   box-shadow: 0 0 16px rgba(255,202,40,.65); }
+.preview-line { margin-top: 6px; font-size: 13px; color: #ffe082; text-align: center;
+  background: rgba(0,0,0,.28); border: 1px dashed rgba(255,224,130,.55);
+  border-radius: 8px; padding: 4px 8px; white-space: nowrap; }
 
 /* ---- cards: warung remi, big and glossy, not casino ---- */
 .card { position: relative; flex: none; border-radius: 9px; cursor: default;

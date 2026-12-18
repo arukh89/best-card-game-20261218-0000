@@ -7,7 +7,7 @@
 // bonus/pull opportunity in big numbers, English-first labels with the
 // kampung words kept as flavour.
 import { SUIT_BY_ID, rankLabel, cardName } from './cards.js';
-import { openDiscards, TARGET_SCORE, MAX_ROUNDS, DIFFICULTIES } from './engine.js';
+import { openDiscards, TARGET_SCORE, MAX_ROUNDS, DIFFICULTIES, scorePreview, closePreview } from './engine.js';
 import { pullableWith, candidateMelds, classifyMeld } from './melds.js';
 
 const PIPS = {
@@ -155,6 +155,13 @@ function depthPanelHTML(state, ui) {
   const pullLine = pull
     ? `<p class="pull-line live">▶ PULL ${cardName(pull.card)} → ${pull.what.toUpperCase()}</p>`
     : '<p class="pull-line">Pull a glowing discard = instant meld</p>';
+  // v5: the exact close maths, live on the table — meld points, deadwood
+  // penalty and net, or the winning tutup card and its exact total.
+  const close = closePreview(state, 0);
+  const preview = scorePreview(state, 0);
+  const previewLine = close
+    ? `<p class="pull-line live">▶ CLOSE WITH ${cardName(close.card)} = +${close.total} PTS</p>`
+    : `<p class="preview-line">SCORE PREVIEW · melds +${preview.meldPoints} · deadwood −${preview.deadwood} · <b>net ${preview.net >= 0 ? '+' : ''}${preview.net}</b></p>`;
   return `<aside class="depth-panel" aria-label="Race to close">
     <h3>Race to Close <span>★ tutup · ${toGo} pts to go</span></h3>
     <div class="depth-grid">
@@ -162,7 +169,7 @@ function depthPanelHTML(state, ui) {
       <div><b>${leader}/${TARGET_SCORE}</b><span>LEADER / TARGET</span></div>
       <div><b>${pips} ${me.melds.length}/2</b><span>YOUR MELDS → CLOSE</span></div>
       <div><b>×10</b><span>CLOSE BONUS · JOKER +500</span></div>
-    </div>${pullLine}</aside>`;
+    </div>${previewLine}${close && !pull ? '' : pullLine}</aside>`;
 }
 
 function centreHTML(state, ui) {
@@ -314,7 +321,7 @@ export function titleHTML(ui) {
       <article><div class="ex">${example(['sekop-9', 'hati-9', 'wajik-9'])}</div>
         <b>Set · kembar</b><span>3–4 cards of one rank. Jokers are wild after you open.</span></article>
       <article><div class="ex">${example(['keriting-12', 'keriting-13', 'wajik-1'])}</div>
-        <b>Close! · tutup</b><span>Discard your last card: bonus ×10 its value. Joker close +500, stranded joker −100.</span></article>
+        <b>Close! · tutup</b><span>Discard your last card: bonus ×10 its value. Joker close +500, stranded joker −100. The panel previews your exact score — and your winning close — live.</span></article>
     </section>
     <section class="title-controls panel">
       <div class="diff-row">${Object.entries(DIFFICULTIES).map(([id, d]) =>

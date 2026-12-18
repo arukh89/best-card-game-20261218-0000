@@ -19,8 +19,11 @@ remember every discard and refuse to feed the next player. The depth is
 readable on the table: a big meld tray per player on the tikar (laid runs
 and sets, dashed slots for the melds still to come) and a chalk
 race-to-close panel — round, leader/target, your melds toward the close,
-the ×10 tutup bonus, and the live pull opportunity ("PULL 9♥ → SET OF
-9S"). English-first labels, kampung words kept as flavour. Warm hanging
+the ×10 tutup bonus, the live pull opportunity, and a close-preview
+calculator: your exact score if the round ended now (melds, deadwood,
+net) — and when a tutup is on, the winning card and its exact total
+("CLOSE WITH A♦ = +240 PTS"), computed by the same scoring code that
+pays the round. English-first labels, kampung words kept as flavour. Warm hanging
 bulb, janur kuning, kopi and pisang goreng, chalk scoreboard — kampung,
 not casino. Seeded matches, three difficulties, keyboard and mouse,
 synthesized sound, no network requests.

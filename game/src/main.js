@@ -215,21 +215,26 @@ function stage(shot) {
   ui.screen = 'game';
   const [me, rt, udin, asep] = state.players;
   if (shot === 'cover') {
-    state.round = 3; state.turn = 0; state.phase = 'draw';
+    // v5 cover: the close moment itself — you hold two runs and the ace,
+    // both meld trays full, every rival has melded, and the panel shows
+    // the exact winning close (+240) before you touch a card.
+    state.round = 3; state.turn = 0; state.phase = 'meld';
     me.score = 145; rt.score = 120; udin.score = 85; asep.score = 170;
-    me.melds = [['hati-4', 'hati-5', 'hati-6'].map(C)]; me.opened = true;
-    me.hand = ['hati-7', 'hati-8', 'sekop-9', 'wajik-9', 'keriting-9', 'sekop-13', 'wajik-1'].map(C);
+    me.melds = [['hati-4', 'hati-5', 'hati-6'].map(C),
+      ['sekop-9', 'wajik-9', 'keriting-9'].map(C)]; me.opened = true;
+    me.hand = ['hati-7', 'hati-8', 'joker-1', 'hati-10', 'hati-11', 'hati-12', 'wajik-1'].map(C);
     rt.melds = [['hati-13', 'wajik-13', 'keriting-13'].map(C)]; rt.opened = true;
-    rt.hand = ['sekop-3', 'hati-10', 'wajik-6', 'keriting-4', 'hati-2'].map(C);
+    rt.hand = ['sekop-3', 'sekop-10', 'wajik-6', 'keriting-4', 'hati-2'].map(C);
     rt.tutupCount = 1;
     udin.melds = [['sekop-5', 'sekop-6', 'sekop-7'].map(C)]; udin.opened = true;
-    udin.hand = ['wajik-11', 'keriting-8', 'hati-12', 'sekop-1', 'wajik-3', 'keriting-6'].map(C);
-    asep.hand = ['hati-11', 'wajik-12', 'keriting-11', 'sekop-8', 'hati-3', 'wajik-8', 'keriting-2'].map(C);
+    udin.hand = ['wajik-12', 'keriting-8', 'sekop-1', 'wajik-3', 'keriting-6', 'sekop-12'].map(C);
+    asep.melds = [['sekop-11', 'wajik-11', 'keriting-11'].map(C)]; asep.opened = true;
+    asep.hand = ['sekop-8', 'hati-3', 'wajik-8', 'keriting-2'].map(C);
     asep.tutupCount = 1;
-    state.discard = ['keriting-12', 'wajik-2', 'hati-9'].map(C);
+    state.discard = ['wajik-2', 'keriting-3', 'keriting-12'].map(C);
     state.deck = state.deck.slice(0, 14);
-    state.log = ['Kang Asep discards 9♥.', 'Bang Udin lays 5♠ 6♠ 7♠.', 'Pak RT draws from the deck.'];
-    ui.message = 'Your turn: 9♥ is glowing — pull it for a set of 9s, or draw.';
+    state.log = ['Kang Asep lays J♠ J♦ J♣.', 'Bang Udin lays 5♠ 6♠ 7♠.', 'Pak RT draws from the deck.'];
+    ui.message = 'Your turn: two runs in hand — lay them, then close with A♦ for +240.';
   } else if (shot === 'victory' || shot === 'defeat') {
     state.round = 6; state.phase = 'matchEnd';
     const win = shot === 'victory';
