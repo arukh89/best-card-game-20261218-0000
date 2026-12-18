@@ -1,10 +1,24 @@
-# Emberledger — Deckbuilder Card Game Duel
+# Cekih: Malam Hajatan — Remi Kampung 4 Pemain
 
 [![make.fun · best-card-game-20261218-0000](https://make.fun/badge/best-card-game-20261218-0000.svg)](https://make.fun/bounty/best-card-game-20261218-0000?utm_source=github&utm_medium=readme&utm_campaign=best-card-game-20261218-0000)
 [![rank](https://make.fun/badge/best-card-game-20261218-0000/arukh89/best-card-game-20261218-0000/rank.svg)](https://make.fun/bounty/best-card-game-20261218-0000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-card-game-20261218-0000)
 [![reward](https://make.fun/badge/best-card-game-20261218-0000/arukh89/best-card-game-20261218-0000/reward.svg)](https://make.fun/bounty/best-card-game-20261218-0000?utm_source=github&utm_medium=readme&utm_campaign=best-card-game-20261218-0000)
 
-A complete, original deckbuilder card game that plays offline in a desktop browser. Duel nine vault keepers across three zones with 36 cards in three suits — ▲ Ember (burn & burst), ● Tide (block & draw), ◆ Thorn (poison & weaken). The enemy's next three intent cards are always face-up, so every hand is a decision: block the telegraphed hit, weaken it, or kill first. Chain all three suits in one turn for the Trinity Combo, draft cards after each battle, buy relics at the vault market, rest to heal or upgrade, bargain at strange events, and take the Thorn Crown at step 9. Seeded runs, three difficulties, keyboard and mouse, synthesized sound, no network requests.
+The card game Indonesian villages play lesehan on a pandan tikar the night
+before a wedding or circumcision feast — rebuilt as a complete offline
+browser game. Four players (you, Pak RT, Bang Udin, Kang Asep), seven cards
+each from a 52-card remi deck plus two jokers. Build seri (3+ consecutive,
+one suit, no As) and kembar (3–4 of a rank); your first meld must be a pure
+seri without a joker or a set of As. Pull one of the three open discards
+only when it melds at once with two cards in hand — the cards above it come
+along too. Jokers are wild but can never be discarded, except as the tutup
+card: discard your last card with everything else melded for ten times its
+value (joker tutup = +500). Melds score plus, leftovers minus, a joker left
+in hand is −100. Melds left in hand still score plus. Race to 200 points or six rounds. The AI neighbours
+remember every discard and refuse to feed the next player. Warm hanging
+bulb, janur kuning, kopi and pisang goreng, chalk scoreboard — kampung,
+not casino. Seeded matches, three difficulties, keyboard and mouse,
+synthesized sound, no network requests.
 
 ## Run it
 
@@ -18,13 +32,13 @@ Hand in the dossier with `mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts` (
 ## Layout
 
 - `game/index.html` — the playable game, static files only
-- `game/src/cards.js` — 36-card catalogue, suits, relics, upgrades
-- `game/src/enemies.js` — 9 foes with face-up intent cycles
-- `game/src/engine.js` — pure seeded run engine (also drives the balance bot)
-- `game/src/render.js` — every screen: title, map, battle, market, rest, event, victory, defeat
-- `game/src/main.js` — input, keyboard, staged screenshot states
+- `game/src/cards.js` — remi deck, suits, scoring values, seeded RNG
+- `game/src/melds.js` — seri/kembar rules, opening meld, discard pulls
+- `game/src/engine.js` — match/round engine, kampung AI, balance bot
+- `game/src/render.js` — tikar table, seats, chalkboard, title, end screens
+- `game/src/main.js` — input, keyboard, AI turn flow, staged screenshots
 - `game/src/audio.js` — WebAudio synth sound, no audio files
-- `screenshots/` — cover battle, title, victory, defeat
+- `screenshots/` — cover table, title, victory, defeat
 
 ---
 

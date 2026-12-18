@@ -1,233 +1,259 @@
-// Emberledger renderer: every screen as DOM so card text stays crisp at
-// thumbnail size. Cards are large, glossy, colour+shape coded by suit.
-import { CARD_BY_ID, RELIC_BY_ID, SUITS } from './cards.js';
-import { ZONES, intentIcon, intentLabel } from './enemies.js';
-import { resolveCard, upcomingIntents } from './engine.js';
+// Every screen of Cekih: Malam Hajatan. The view is a village terrace the
+// night before the wedding: pandan tikar on the floor, a warm hanging bulb,
+// janur kuning on the tent poles, kopi and pisang goreng within reach, and
+// the score kept in chalk. No felt, no chips, no neon.
+import { SUIT_BY_ID, rankLabel, cardName } from './cards.js';
+import { openDiscards, TARGET_SCORE, MAX_ROUNDS, DIFFICULTIES } from './engine.js';
+import { pullableWith, candidateMelds } from './melds.js';
 
-export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const NODE_ICON = { battle: '⚔', elite: '♜', boss: '♚', shop: '◉', rest: '☾', event: '?' };
-const NODE_NAME = { battle: 'Battle', elite: 'Elite', boss: 'BOSS', shop: 'Market', rest: 'Rest', event: 'Event' };
+const PIPS = {
+  2: [[1, 0], [1, 4]], 3: [[1, 0], [1, 2], [1, 4]],
+  4: [[0, 0], [2, 0], [0, 4], [2, 4]],
+  5: [[0, 0], [2, 0], [1, 2], [0, 4], [2, 4]],
+  6: [[0, 0], [2, 0], [0, 2], [2, 2], [0, 4], [2, 4]],
+  7: [[0, 0], [2, 0], [1, 1], [0, 2], [2, 2], [0, 4], [2, 4]],
+  8: [[0, 0], [2, 0], [1, 1], [0, 2], [2, 2], [1, 3], [0, 4], [2, 4]],
+  9: [[0, 0], [2, 0], [0, 1.5], [2, 1.5], [1, 2], [0, 3.5], [2, 3.5], [0, 4], [2, 4]],
+  10: [[0, 0], [2, 0], [1, 0.8], [0, 1.5], [2, 1.5], [0, 3.5], [2, 3.5], [1, 4.2], [0, 5], [2, 5]],
+};
 
-export function cardHtml(inst, opts = {}) {
-  const card = typeof inst === 'string' ? CARD_BY_ID[inst] : resolveCard(inst);
-  const suit = SUITS[card.suit];
-  const uid = typeof inst === 'string' ? '' : inst.uid;
-  const playable = opts.playable ? ' playable' : '';
-  const dim = opts.dim ? ' dim' : '';
-  const key = opts.key ? `<span class="card-key">${opts.key}</span>` : '';
-  return `<button type="button" class="card suit-${card.suit} rarity-${card.rarity}${playable}${dim}"
-    ${uid ? `data-action="play" data-uid="${uid}"` : ''} ${opts.action ? `data-action="${opts.action}" data-index="${opts.index ?? ''}"` : ''}
-    style="--suit:${suit.color};--deep:${suit.deep}" aria-label="${esc(card.name)}, cost ${card.cost}. ${esc(card.text)}">
-    <span class="card-cost">${card.cost}</span>${key}
-    <span class="card-name">${esc(card.name)}</span>
-    <span class="card-art"><span class="card-glyph">${suit.shape}</span><span class="card-art-name">${suit.name}</span></span>
-    <span class="card-type">${suit.shape} ${suit.name} · ${card.rarity}${card.upgraded ? ' · upgraded' : ''}</span>
-    <span class="card-text">${esc(card.text)}</span>
-  </button>`;
-}
-function miniCardHtml(inst) {
-  const card = resolveCard(inst); const suit = SUITS[card.suit];
-  return `<span class="mini-card suit-${card.suit}" style="--suit:${suit.color};--deep:${suit.deep}" title="${esc(card.name)}">
-    <b>${card.cost}</b><i>${suit.shape}</i><em>${esc(card.name)}</em></span>`;
-}
-function hpBar(hp, max, cls = '') {
-  const pct = Math.max(0, Math.min(100, (hp / Math.max(1, max)) * 100));
-  return `<div class="hpbar ${cls}"><span style="width:${pct}%"></span><b>${Math.max(0, hp)} / ${max} HP</b></div>`;
-}
-function statusChips(pairs) {
-  const chips = pairs.filter(([, v]) => v > 0).map(([label, v, cls]) => `<span class="chip ${cls || ''}">${label} ${v}</span>`).join('');
-  return chips ? `<div class="chips">${chips}</div>` : '';
-}
-export function mapStripHtml(run) {
-  return `<div class="map-strip" aria-label="Run map">${run.map.map((row, step) => {
-    const node = row.find((n) => n.done) || row[0];
-    const state = step <= run.step ? 'done' : step === run.step + 1 ? 'next' : '';
-    return `<span class="map-node ${state} type-${node.type}" title="Step ${step + 1}: ${row.map((n) => NODE_NAME[n.type]).join(' or ')}">${NODE_ICON[node.type]}<small>${step + 1}</small></span>${step < 8 ? '<span class="map-link"></span>' : ''}`;
-  }).join('')}</div>`;
-}
-function topBarHtml(run, ui) {
-  const zone = ZONES[Math.min(2, Math.floor(Math.max(0, run.step) / 3))];
-  return `<header class="topbar">
-    <div class="brand"><span class="brand-mark">▲●◆</span><div><strong>EMBERLEDGER</strong><small>${zone.name} · step ${Math.max(0, run.step) + 1}/9 · seed ${esc(run.seedText)}</small></div></div>
-    ${mapStripHtml(run)}
-    <div class="top-stats">
-      <span class="stat gold">◉ ${run.gold}</span>
-      <span class="stat">♥ ${Math.max(0, run.hp)}/${run.maxHp}</span>
-      <span class="stat">▤ Deck ${run.deck.length}</span>
-      <span class="relics">${run.relics.map((id) => `<span class="relic" title="${esc(RELIC_BY_ID[id].name)}: ${esc(RELIC_BY_ID[id].text)}">${RELIC_BY_ID[id].icon}</span>`).join('') || '<span class="relic none">no relic</span>'}</span>
-      <button type="button" class="icon-btn" data-action="help" aria-label="How to play">?</button>
-      <button type="button" class="icon-btn" data-action="sound" aria-label="Toggle sound">${ui.muted ? '✕' : '♪'}</button>
-    </div></header>`;
-}
-function logHtml(run) {
-  return `<aside class="log-panel"><h3>Ledger</h3>${run.log.slice(-6).map((line) => `<p>${esc(line)}</p>`).join('')}</aside>`;
-}
-function suitCounts(run) {
-  const counts = { ember: 0, tide: 0, thorn: 0 };
-  for (const inst of run.deck) counts[CARD_BY_ID[inst.id].suit] += 1;
-  return counts;
+export function cardHTML(card, opts = {}) {
+  const cls = ['card', opts.size || '', opts.selected ? 'selected' : '',
+    opts.glow ? 'glow' : '', opts.dim ? 'dim' : ''].join(' ');
+  const style = opts.style ? ` style="${opts.style}"` : '';
+  const data = opts.action ? ` data-action="${opts.action}" data-card="${card.id}"` : '';
+  if (card.joker) {
+    return `<div class="${cls} joker" ${data}${style} role="button" aria-label="Joker">
+      <span class="corner tl">★<small>JOKER</small></span>
+      <span class="joker-face">☺<em>★ ★ ★</em></span>
+      <span class="corner br">★<small>JOKER</small></span></div>`;
+  }
+  const suit = SUIT_BY_ID[card.suit];
+  const label = rankLabel(card.rank);
+  let centre = '';
+  if (card.rank === 1) centre = `<span class="ace">${suit.glyph}</span>`;
+  else if (card.rank >= 11) {
+    const crown = card.rank === 13 ? '♛' : card.rank === 12 ? '♕' : '♞';
+    centre = `<span class="face"><i>${crown}</i><b>${label}</b><em>${suit.glyph}</em></span>`;
+  } else {
+    centre = `<span class="pips">${(PIPS[card.rank] || []).map(([x, y]) =>
+      `<i style="left:${18 + x * 32}%;top:${8 + y * 17}%">${suit.glyph}</i>`).join('')}</span>`;
+  }
+  return `<div class="${cls}" ${data}${style} role="button"
+    aria-label="${cardName(card)}" >
+    <span class="corner tl" style="color:${suit.color}">${label}<small>${suit.glyph}</small></span>
+    <span class="centre" style="color:${suit.color}">${centre}</span>
+    <span class="corner br" style="color:${suit.color}">${label}<small>${suit.glyph}</small></span></div>`;
 }
 
-export function titleHtml(ui) {
-  const hero = ['meteor-ledger', 'tidal-crown', 'queen-of-thorns'];
-  return `<section class="screen title-screen">
-    <div class="title-left">
-      <p class="eyebrow">A COMPLETE DECKBUILDER CARD GAME · 36 CARDS · 9-STEP RUN</p>
-      <h1>EMBER<span>LEDGER</span></h1>
-      <p class="tagline">Duel the vault keepers with Ember, Tide and Thorn. Read the enemy's face-up intent cards, chain all three suits for the <b>Trinity Combo</b>, draft relics and upgrades — and take the Thorn Crown.</p>
-      <div class="suit-row">${Object.values(SUITS).map((s) => `<span class="suit-badge" style="--suit:${s.color}"><b>${s.shape}</b> ${s.name}<small>${s.role}</small></span>`).join('')}</div>
-      <div class="title-controls">
-        <div class="diff-row" role="group" aria-label="Difficulty">${['story', 'normal', 'hard'].map((d) => `<button type="button" class="diff ${ui.difficulty === d ? 'on' : ''}" data-action="difficulty" data-index="${d}">${d}</button>`).join('')}</div>
-        <label class="seed-label">Seed <input id="seed-input" value="${esc(ui.seed)}" maxlength="24" aria-label="Run seed"></label>
-        <button type="button" class="primary big" data-action="start">▶ Start the run</button>
-        <button type="button" class="ghost" data-action="help">How to play</button>
-      </div>
-      <div class="title-facts"><span>⚔ 9 foes, face-up intents</span><span>♛ 8 relics</span><span>◉ market · rest · events</span><span>⌨ keys 1–8, E end turn</span></div>
-    </div>
-    <div class="title-right"><div class="hero-fan">${hero.map((id, i) => `<div class="hero-card h${i}">${cardHtml(id)}</div>`).join('')}</div>
-      <div class="title-map"><h3>The road to the Crown</h3><div class="zone-row">${ZONES.map((z, i) => `<span class="zone z${i}"><b>${z.name}</b><small>${z.sub}</small></span>`).join('<span class="zone-arrow">→</span>')}</div>
-      <p>Battle → Elite → Market → Rest → <b class="boss-word">♚ The Thorn Crown</b>. Every run is seeded; the same seed deals the same road.</p></div>
-    </div></section>`;
+export function cardBackHTML(opts = {}) {
+  const style = opts.style ? ` style="${opts.style}"` : '';
+  const data = opts.action ? ` data-action="${opts.action}"` : '';
+  return `<div class="card back ${opts.size || ''}" ${data}${style} role="button" aria-label="Tumpukan kartu"><span class="batik"></span></div>`;
 }
 
-export function mapHtml(run, ui) {
-  const row = run.map[run.step + 1] || [];
-  const counts = suitCounts(run);
-  return `${topBarHtml(run, ui)}<section class="screen map-screen">
-    <h2>Choose your next step <small>${ZONES[Math.min(2, Math.floor((run.step + 1) / 3))].name}</small></h2>
-    <div class="choice-row">${row.map((node, i) => `<button type="button" class="node-card type-${node.type}" data-action="node" data-index="${i}">
-      <span class="node-icon">${NODE_ICON[node.type]}</span><strong>${NODE_NAME[node.type]}</strong>
-      <small>${{ battle: 'Win gold and draft a card', elite: 'Hard fight — win a relic', boss: 'The Thorn Crown awaits', shop: 'Buy cards, relics, healing', rest: 'Heal 30% or upgrade a card', event: 'A strange bargain' }[node.type]}</small>
-      <span class="node-step">Step ${node.step + 1} of 9</span></button>`).join('')}</div>
-    <div class="map-bottom">
-      <div class="deck-panel"><h3>Your deck — ${run.deck.length} cards <small>▲ Ember ${counts.ember} · ● Tide ${counts.tide} · ◆ Thorn ${counts.thorn}</small></h3>
-      <div class="mini-deck">${run.deck.map(miniCardHtml).join('')}</div></div>
-      ${logHtml(run)}
-    </div></section>`;
+// Simple kampung avatar: peci or kopiah, koko shirt, warm skin tones.
+export function avatarHTML(player, active) {
+  const peci = player.name === 'Kang Asep' ? '#263238' : '#212121';
+  const skin = { Kamu: '#c68642', 'Pak RT': '#a0662c', 'Bang Udin': '#8d5524', 'Kang Asep': '#e0ac69' }[player.name];
+  return `<div class="avatar ${active ? 'active' : ''}" title="${player.name} — ${player.role}">
+    <svg viewBox="0 0 64 64" aria-hidden="true">
+      <circle cx="32" cy="32" r="30" fill="#f7e3b0"/>
+      <path d="M8 64 Q10 44 32 44 Q54 44 56 64 Z" fill="${player.hue}"/>
+      <path d="M26 45 L32 54 L38 45 L34 44 L32 48 L30 44 Z" fill="#fff8e1"/>
+      <circle cx="32" cy="30" r="13" fill="${skin}"/>
+      <path d="M19 26 Q20 12 32 12 Q44 12 45 26 L19 26Z" fill="${peci}"/>
+      <rect x="19" y="24" width="26" height="4" rx="2" fill="${peci}"/>
+      <circle cx="27" cy="31" r="1.8" fill="#263238"/><circle cx="37" cy="31" r="1.8" fill="#263238"/>
+      <path d="M27 38 Q32 41 37 38" stroke="#5d4037" stroke-width="2" fill="none" stroke-linecap="round"/>
+      ${player.name === 'Pak RT' ? '<path d="M24 42 Q32 46 40 42 L39 47 Q32 50 25 47Z" fill="#eceff1"/>' : ''}
+    </svg></div>`;
 }
 
-function intentCardHtml(intent, strength, active) {
-  return `<div class="intent-card ${active ? 'active' : ''} kind-${intent.kind}">
-    <span class="intent-icon">${intentIcon(intent)}</span>
-    <strong>${esc(intentLabel(intent, strength))}</strong>
-    <small>${active ? 'NEXT — counter it!' : 'then…'}</small></div>`;
+function meldsHTML(player) {
+  if (!player.melds.length) return '<div class="melds empty">belum turun</div>';
+  return `<div class="melds">${player.melds.map((meld) =>
+    `<span class="meld">${meld.map((c) => cardHTML(c, { size: 'mini' })).join('')}</span>`).join('')}</div>`;
 }
 
-export function battleHtml(run, ui) {
-  const b = run.battle;
-  const intents = upcomingIntents(run, 3);
-  const combo = ['ember', 'tide', 'thorn'].map((suit) => `<span class="combo-dot ${b.suitsThisTurn.includes(suit) ? 'on' : ''}" style="--suit:${SUITS[suit].color}">${SUITS[suit].shape}</span>`).join('');
-  return `${topBarHtml(run, ui)}<section class="screen battle-screen">
-    <div class="battle-main">
-      <aside class="fighter player-panel">
-        <div class="fighter-head"><span class="portrait player">♟</span><div><h2>You — Ledger Knight</h2><small>Turn ${b.turn} · ${run.difficulty}</small></div></div>
-        ${hpBar(run.hp, run.maxHp, 'player')}
-        <div class="energy-row"><span class="energy-label">Energy</span>${Array.from({ length: Math.max(b.maxEnergy, b.energy) }, (_, i) => `<span class="orb ${i < b.energy ? 'on' : ''}">◆</span>`).join('')}<b>${b.energy}/${b.maxEnergy}</b></div>
-        <div class="block-line">⛨ Block <b>${b.playerBlock}</b></div>
-        ${statusChips([['Strength', b.playerStrength, 'good'], ['Burn', b.playerBurn, 'bad'], ['Weak', b.playerWeak, 'bad'], ['Vulnerable', b.playerVuln, 'bad']])}
-        <div class="combo-box"><h3>Trinity Combo ${b.comboDone ? '— DONE ✓' : ''}</h3><div class="combo-dots">${combo}</div><small>Play ▲+●+◆ in one turn: +1 energy, draw 1, 4 damage</small></div>
-        <div class="piles"><span>▤ Draw <b>${b.drawPile.length}</b></span><span>♻ Discard <b>${b.discard.length}</b></span><span>✕ Exhaust <b>${b.exhausted.length}</b></span></div>
-      </aside>
-      <div class="arena">
-        <div class="enemy-zone">
-          <div class="intent-hand"><span class="intent-label">Opponent's hand — intents face-up</span><div class="intent-row">${intents.map((intent, i) => intentCardHtml(intent, b.enemyStrength, i === 0)).join('')}</div></div>
-          <div class="enemy-hero" style="--hue:${b.hue}">
-            <span class="enemy-glyph">${b.glyph}</span>
-            <div class="enemy-info"><h2>${esc(b.foeName)} ${b.boss ? '<span class="boss-tag">BOSS</span>' : b.elite ? '<span class="elite-tag">ELITE</span>' : ''}</h2><small>${esc(b.foeTitle)}</small>
-            ${hpBar(b.enemyHp, b.enemyMaxHp, 'enemy')}
-            <div class="block-line">⛨ Block <b>${b.enemyBlock}</b></div>
-            ${statusChips([['Burn', b.enemyBurn, 'bad'], ['Poison', b.enemyPoison, 'good'], ['Weak', b.enemyWeak, 'good'], ['Vulnerable', b.enemyVuln, 'good'], ['Strength', b.enemyStrength, 'bad']])}
-            </div></div>
-        </div>
-        <div class="table-line"><span class="vs">VS</span><span class="table-hint">${ui.message || 'Click a card (or press 1–8). Counter the NEXT intent.'}</span></div>
-      </div>
-      ${logHtml(run)}
-    </div>
-    <div class="hand-zone">
-      <div class="hand">${b.hand.map((inst, i) => cardHtml(inst, { playable: resolveCard(inst).cost <= b.energy, dim: resolveCard(inst).cost > b.energy, key: i + 1 })).join('') || '<p class="empty-hand">Hand empty — end your turn.</p>'}</div>
-      <button type="button" class="primary end-turn" data-action="end-turn">End turn ▸<small>enemy acts as shown</small></button>
-    </div></section>`;
-}
-
-export function rewardHtml(run, ui) {
-  const r = run.reward;
-  return `${topBarHtml(run, ui)}<section class="screen center-screen">
-    <h2 class="win-word">Victory! <small>+${r.gold} gold${r.elite ? ' · elite relic claimed' : ''}</small></h2>
-    <p class="screen-sub">Draft one card into your deck (${run.deck.length} cards), or skip to keep it lean.</p>
-    <div class="choice-cards">${r.choices.map((id, i) => cardHtml(id, { action: 'reward', index: i })).join('')}</div>
-    <button type="button" class="ghost" data-action="reward" data-index="-1">Skip — take only the gold</button>
-    ${logHtml(run)}</section>`;
-}
-
-export function shopHtml(run, ui) {
-  const s = run.shop;
-  return `${topBarHtml(run, ui)}<section class="screen center-screen">
-    <h2>◉ The Vault Market <small>you have ${run.gold} gold</small></h2>
-    <div class="choice-cards">${s.cards.map((item, i) => `<div class="shop-item">${cardHtml(item.id, { action: 'buy-card', index: i, dim: run.gold < item.price })}<span class="price ${run.gold < item.price ? 'cant' : ''}">◉ ${item.price}</span></div>`).join('') || '<p>Sold out of cards.</p>'}</div>
-    <div class="shop-services">
-      ${s.relic ? `<button type="button" class="service" data-action="buy-relic" ${run.gold < s.relic.price ? 'disabled' : ''}>${RELIC_BY_ID[s.relic.id].icon} ${esc(RELIC_BY_ID[s.relic.id].name)}<small>${esc(RELIC_BY_ID[s.relic.id].text)} · ◉ ${s.relic.price}</small></button>` : ''}
-      <button type="button" class="service" data-action="shop-heal" ${run.gold < s.healPrice || run.hp >= run.maxHp ? 'disabled' : ''}>♥ Field tonic<small>Heal 18 HP · ◉ ${s.healPrice}</small></button>
-    </div>
-    <details class="remove-box"><summary>Remove a card from your deck — ◉ ${s.removePrice} (click a card)</summary>
-      <div class="mini-deck clickable">${run.deck.map((inst) => `<button type="button" class="mini-btn" data-action="shop-remove" data-uid="${inst.uid}">${miniCardHtml(inst)}</button>`).join('')}</div></details>
-    <button type="button" class="primary" data-action="leave-shop">Leave the market ▸</button>
+function seatHTML(state, idx, pos) {
+  const p = state.players[idx];
+  const active = state.turn === idx && (state.phase === 'draw' || state.phase === 'meld');
+  const backs = idx === 0 ? '' : `<div class="backs">${p.hand.map((_, i) =>
+    cardBackHTML({ size: 'mini', style: `transform:rotate(${(i - p.hand.length / 2) * 7}deg)` })).join('')}</div>`;
+  return `<section class="seat ${pos} ${active ? 'turn' : ''}" aria-label="${p.name}">
+    ${avatarHTML(p, active)}
+    <div class="nameplate"><b>${p.name}</b><span>${p.score} poin · ${p.hand.length} kartu</span></div>
+    ${backs}${meldsHTML(p)}
+    ${active ? '<div class="turn-flag">giliran</div>' : ''}
   </section>`;
 }
 
-export function restHtml(run, ui) {
-  return `${topBarHtml(run, ui)}<section class="screen center-screen">
-    <h2>☾ A quiet landing <small>HP ${run.hp}/${run.maxHp}</small></h2>
-    <div class="choice-row">
-      <button type="button" class="node-card type-rest" data-action="rest-heal"><span class="node-icon">♥</span><strong>Rest</strong><small>Heal ${Math.round(run.maxHp * 0.3)} HP (30%)</small></button>
-      <div class="node-card type-event static"><span class="node-icon">⬆</span><strong>Upgrade</strong><small>Pick a card below to upgrade it (+)</small></div>
+function scoreboardHTML(state) {
+  const rows = [...state.players].map((p, i) => ({ p, i }))
+    .sort((a, b) => b.p.score - a.p.score)
+    .map(({ p }) => `<tr><td>${p.name}</td><td>${p.score}</td><td>${'★'.repeat(p.tutupCount)}</td></tr>`).join('');
+  return `<aside class="chalkboard" aria-label="Papan skor">
+    <h3>Skor Begadang</h3><table>${rows}</table>
+    <p>Ronde ${Math.max(state.round, 1)}/${MAX_ROUNDS} · target ${TARGET_SCORE}</p></aside>`;
+}
+
+function centreHTML(state, ui) {
+  const open = openDiscards(state);
+  const me = state.players[0];
+  const myDraw = state.turn === 0 && state.phase === 'draw' && !ui.busy;
+  const discards = [...open].reverse().map((card, i) => {
+    const depth = open.length - 1 - i; // top of pile renders last, fully visible
+    const canPull = myDraw && pullableWith(me.hand, card, me.opened);
+    return cardHTML(card, { size: 'mid', glow: !!canPull,
+      action: canPull ? 'pull' : '', style: `transform:rotate(${(i - 1) * 6}deg) translateY(${(2 - i) * 4}px);z-index:${i + 1}` })
+      .replace('data-card=', `data-depth="${depth}" data-card=`);
+  }).join('');
+  return `<div class="table-centre">
+    <div class="kopi" aria-hidden="true"><span class="glass"></span><span class="glass teh"></span>
+      <span class="plate"><i></i><i></i><i></i></span></div>
+    <div class="deckpile">${cardBackHTML({ size: 'mid', action: myDraw ? 'draw' : '' })}
+      <span class="deck-count">${state.deck.length}</span>
+      <label>${myDraw ? 'ambil' : 'tumpukan'}</label></div>
+    <div class="discards"><div class="discard-row">${discards || '<span class="no-discard">buangan kosong</span>'}</div>
+      <label>3 buangan terbuka${myDraw ? ' · yang menyala bisa ditarik' : ''}</label></div>
+  </div>`;
+}
+
+function handHTML(state, ui) {
+  const me = state.players[0];
+  const hand = ui.sorted ? [...me.hand].sort((a, b) =>
+    (a.suit < b.suit ? -1 : a.suit > b.suit ? 1 : a.rank - b.rank)) : me.hand;
+  const meldable = new Set(candidateMelds(me.hand).flat().map((c) => c.id));
+  const n = hand.length;
+  return `<div class="hand" aria-label="Kartu Kamu">${hand.map((card, i) =>
+    cardHTML(card, { size: 'big', selected: ui.selected.has(card.id),
+      glow: state.phase === 'meld' && state.turn === 0 && meldable.has(card.id),
+      action: 'card',
+      style: `transform:rotate(${(i - (n - 1) / 2) * 3.2}deg) translateY(${Math.abs(i - (n - 1) / 2) * 4}px);z-index:${i}` })
+  ).join('')}</div>`;
+}
+
+function controlsHTML(state, ui) {
+  const me = state.players[0];
+  const myTurn = state.turn === 0 && !ui.busy;
+  const canMeld = myTurn && state.phase === 'meld' && ui.selected.size >= 3;
+  const canDiscard = myTurn && state.phase === 'meld' && ui.selected.size === 1;
+  const jokerWarn = myTurn && me.hand.some((c) => c.joker) && state.deck.length <= 10
+    ? ' Awas: joker di tangan sisa = −100 kalau ronde beres!' : '';
+  const hint = (ui.message || (state.phase === 'matchEnd'
+    ? 'Match beres. Kopi ditambah, pisang goreng dibagi.'
+    : state.phase === 'roundEnd' ? 'Ronde beres — lihat papan kapur.'
+    : state.phase === 'draw' && myTurn
+    ? 'Giliranmu: ambil tumpukan atau tarik buangan yang menyala.'
+    : state.phase === 'meld' && myTurn
+      ? 'Pilih 3+ kartu buat turun, atau 1 kartu buat dibuang.'
+      : `${state.players[state.turn].name} lagi mikir…`)) + jokerWarn;
+  return `<div class="controls">
+    <p class="hint" role="status">${hint}</p>
+    <div class="buttons">
+      <button data-action="meld" ${canMeld ? '' : 'disabled'}>Turunkan Meld</button>
+      <button data-action="discard" ${canDiscard ? '' : 'disabled'}>Buang Kartu</button>
+      <button data-action="sort">Urut Kartu</button>
+      <button data-action="mute">${ui.muted ? 'Suara: Mati' : 'Suara: Hidup'}</button>
+      <span class="seedtag">seed ${state.seed} · ${DIFFICULTIES[state.difficulty].label}</span>
+    </div></div>`;
+}
+
+export function sceneBackdrop() {
+  const bulbs = Array.from({ length: 13 }, (_, i) =>
+    `<i style="left:${4 + i * 7.6}%;top:${26 + Math.sin(i * 1.15) * 12}px"></i>`).join('');
+  const janur = Array.from({ length: 7 }, (_, i) =>
+    `<i style="left:${3 + i * 15.5}%;transform:rotate(${-14 + i * 5}deg)"></i>`).join('');
+  return `<div class="backdrop" aria-hidden="true">
+    <div class="moon"></div><div class="houses"></div><div class="banana left"></div>
+    <div class="banana right"></div><div class="fence"></div>
+    <div class="tent"></div><div class="janur">${janur}</div>
+    <div class="stringlights">${bulbs}</div><div class="hangbulb"></div>
+    <div class="chairs"></div></div>`;
+}
+
+export function gameHTML(state, ui) {
+  const banner = state.lastEvent?.type === 'tutup' && (state.phase === 'roundEnd' || state.phase === 'matchEnd')
+    ? `<div class="tutup-banner">TUTUP! ${state.players[state.lastEvent.player].name} +${state.lastEvent.bonus}</div>` : '';
+  return `${sceneBackdrop()}
+  <main class="stage">
+    ${scoreboardHTML(state)}
+    <div class="tikar">
+      ${seatHTML(state, 1, 'top')}${seatHTML(state, 2, 'left')}${seatHTML(state, 3, 'right')}
+      ${centreHTML(state, ui)}
+      <div class="log">${state.log.slice(0, 3).map((l) => `<p>${l}</p>`).join('')}</div>
     </div>
-    <div class="mini-deck clickable wide">${run.deck.map((inst) => `<button type="button" class="mini-btn" data-action="rest-upgrade" data-uid="${inst.uid}" ${inst.upgraded ? 'disabled' : ''}>${miniCardHtml(inst)}</button>`).join('')}</div>
-  </section>`;
+    ${seatHTML(state, 0, 'bottom')}
+    ${handHTML(state, ui)}
+    ${controlsHTML(state, ui)}
+    ${banner}
+    ${state.phase === 'roundEnd' ? roundEndHTML(state) : ''}
+    ${state.phase === 'matchEnd' ? matchEndHTML(state) : ''}
+  </main>`;
 }
 
-export function eventHtml(run, ui) {
-  const e = run.event;
-  return `${topBarHtml(run, ui)}<section class="screen center-screen">
-    <h2>? ${esc(e.title)}</h2><p class="screen-sub big-sub">${esc(e.text)}</p>
-    <div class="choice-row">${e.choices.map((choice, i) => `<button type="button" class="node-card type-event" data-action="event" data-index="${i}"><span class="node-icon">${['Ⅰ', 'Ⅱ', 'Ⅲ'][i]}</span><strong>${esc(choice.label)}</strong></button>`).join('')}</div>
-    ${logHtml(run)}</section>`;
+function scoreTable(state) {
+  const rows = [...state.players].map((p, i) => ({ p, i }))
+    .sort((a, b) => b.p.score - a.p.score)
+    .map(({ p, i }, rank) => `<tr class="${i === 0 ? 'me' : ''}">
+      <td>${rank + 1}. ${p.name}</td><td>${p.roundScore >= 0 ? '+' : ''}${p.roundScore}</td>
+      <td><b>${p.score}</b></td><td>${'★'.repeat(p.tutupCount) || '—'}</td></tr>`).join('');
+  return `<table class="scoretable"><tr><th>Pemain</th><th>Ronde</th><th>Total</th><th>Tutup</th></tr>${rows}</table>`;
 }
 
-export function endHtml(run) {
-  const won = run.won; const s = run.stats;
-  const counts = suitCounts(run);
-  return `<section class="screen end-screen ${won ? 'victory' : 'defeat'}">
-    <p class="eyebrow">${won ? 'THE THORN CROWN FALLS' : 'THE LEDGER CLOSES'}</p>
-    <h1 class="end-title">${won ? '♛ VICTORY' : '✕ DEFEAT'}</h1>
-    <p class="tagline">${won ? 'You took the vault crown with Ember, Tide and Thorn in one hand.' : `Your run ended at step ${run.step + 1} of 9. The next seed deals a new road.`}</p>
-    <div class="score-line">Final score <b>${run.score.toLocaleString('en-US')}</b> · seed ${esc(run.seedText)} · ${run.difficulty}</div>
-    <div class="stats-grid">
-      <span><b>${s.battles}</b><small>battles</small></span><span><b>${s.elites}</b><small>elites</small></span>
-      <span><b>${s.cardsPlayed}</b><small>cards played</small></span><span><b>${s.combos}</b><small>Trinity combos</small></span>
-      <span><b>${s.damageDealt}</b><small>damage dealt</small></span><span><b>${s.damageTaken}</b><small>damage taken</small></span>
-      <span><b>${run.deck.length}</b><small>deck cards</small></span><span><b>${run.relics.length}</b><small>relics</small></span>
-      <span><b>${run.gold}</b><small>gold left</small></span><span><b>${Math.max(0, run.hp)}/${run.maxHp}</b><small>final HP</small></span>
-    </div>
-    <div class="end-bottom">
-      <div class="deck-panel"><h3>Final deck — ▲ ${counts.ember} · ● ${counts.tide} · ◆ ${counts.thorn}</h3>
-        <div class="mini-deck">${run.deck.map(miniCardHtml).join('')}</div>
-        <div class="relic-line">${run.relics.map((id) => `<span class="relic-chip">${RELIC_BY_ID[id].icon} ${esc(RELIC_BY_ID[id].name)}</span>`).join('') || 'No relics this run.'}</div></div>
-      <div class="end-actions">${mapStripHtml(run)}
-        <button type="button" class="primary big" data-action="again">↻ New run, same seed</button>
-        <button type="button" class="ghost" data-action="title">Title screen</button></div>
-    </div></section>`;
+function roundEndHTML(state) {
+  const who = state.roundWinner === null ? 'Tumpukan habis, ronde selesai.'
+    : `${state.players[state.roundWinner].name} tutup ronde ini!`;
+  return `<div class="overlay"><section class="panel chalk">
+    <h2>Ronde ${state.round} Beres</h2><p>${who}</p>${scoreTable(state)}
+    <button data-action="next-round" class="primary">Lanjut Ronde ${state.round + 1}</button>
+  </section></div>`;
 }
 
-export function helpHtml() {
-  return `<div class="overlay" role="dialog" aria-label="How to play"><div class="help-card">
-    <h2>How to play Emberledger</h2>
-    <ol>
-      <li><b>Read the opponent's hand.</b> The enemy's next three intent cards are face-up; the NEXT one resolves exactly as shown when you end your turn. Block it, weaken it, or kill first.</li>
-      <li><b>Chain the Trinity.</b> Play one ▲ Ember, one ● Tide and one ◆ Thorn card in a single turn for +1 Energy, draw 1 and 4 damage.</li>
-      <li><b>Draft and thin.</b> After each battle pick 1 of 3 cards (or skip). Markets sell cards and relics and remove weak cards; rests heal or upgrade.</li>
-      <li><b>Statuses:</b> Burn and Poison tick each enemy turn; Weak deals 25% less; Vulnerable takes 50% more; Block absorbs damage and resets each turn.</li>
-      <li><b>Win</b> by beating the Thorn Crown at step 9. Lose at 0 HP. Same seed = same road, same foes.</li>
-      <li><b>Keys:</b> 1–8 play a card, E or Space ends the turn, H toggles this help.</li>
-    </ol>
-    <button type="button" class="primary" data-action="help">Close</button></div></div>`;
+function matchEndHTML(state) {
+  const won = state.winner === 0;
+  return `<div class="overlay"><section class="panel chalk ${won ? 'win' : 'lose'}">
+    <div class="end-avatars">${state.players.map((p, i) => avatarHTML(p, i === state.winner)).join('')}</div>
+    <h2>${won ? 'Kamu Juara Begadang!' : `${state.players[state.winner].name} Juara Begadang`}</h2>
+    <p>${won ? 'Pisang goreng terakhir jadi milikmu. Hajatan besok tinggal bangun pagi.'
+      : 'Kopi sudah dingin, tapi besok masih ada hajatan. Balas di match berikutnya.'}</p>
+    ${scoreTable(state)}
+    <button data-action="rematch" class="primary">Main Lagi</button>
+    <button data-action="title">Ganti Seed / Level</button>
+  </section></div>`;
+}
+
+export function titleHTML(ui) {
+  const example = (ids) => ids.map((id) => {
+    const [suit, rank] = id.split('-');
+    return cardHTML({ id, suit, rank: Number(rank), joker: false }, { size: 'mid' });
+  }).join('');
+  return `${sceneBackdrop()}
+  <main class="stage title-stage">
+    <section class="sign">
+      <p class="sign-top">H-1 HAJATAN · BEGADANG DI TERAS</p>
+      <h1>CEKIH</h1><h2>Malam Hajatan</h2>
+      <p class="sign-sub">Remi kampung 4 orang, 7 kartu, lesehan di tikar pandan.
+      Susun seri &amp; kembar, tarik buangan lawan, tutup duluan.<br>
+      <i>Indonesian village rummy: build runs &amp; sets, pull discards, close first.</i></p>
+    </section>
+    <section class="tutorial">
+      <article><div class="ex">${example(['hati-5', 'hati-6', 'hati-7'])}</div>
+        <b>Seri murni (pure run)</b><span>Jadian pertama wajib seri tanpa joker (atau kembar As).</span></article>
+      <article><div class="ex">${example(['sekop-9', 'hati-9', 'wajik-9'])}</div>
+        <b>Kembar (set)</b><span>3–4 kartu senilai. Joker liar sesudah jadian pertama.</span></article>
+      <article><div class="ex">${example(['keriting-12', 'keriting-13', 'wajik-1'])}</div>
+        <b>Tutup! (close)</b><span>Buang kartu terakhir: bonus 10× nilainya. Joker tutup = +500, joker sisa −100.</span></article>
+    </section>
+    <section class="title-controls panel">
+      <div class="diff-row">${Object.entries(DIFFICULTIES).map(([id, d]) =>
+        `<button data-action="difficulty" data-diff="${id}" class="${ui.difficulty === id ? 'chosen' : ''}">
+          <b>${d.label}</b><span>${d.blurb}</span></button>`).join('')}</div>
+      <label class="seed-label">Seed malam ini
+        <input id="seed-input" value="${ui.seed}" maxlength="24" aria-label="Seed"></label>
+      <button data-action="start" class="primary big">Mulai Begadang</button>
+      <p class="title-note">Kamu lawan Pak RT, Bang Udin &amp; Kang Asep · balapan ${TARGET_SCORE} poin / ${MAX_ROUNDS} ronde · offline</p>
+    </section>
+  </main>`;
 }

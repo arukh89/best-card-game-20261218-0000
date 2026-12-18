@@ -1,4 +1,4 @@
-// Emberledger hand-in program (Node 22, standard library only).
+// Cekih: Malam Hajatan hand-in program (Node 22, standard library only).
 // Copies game/ and screenshots/ beside this file into /output and writes
 // /output/dossier.json with the kit's vendored buildDossier, byte for byte
 // the dossier the scorer rebuilds. Locally: MAKEFUN_OUTPUT_DIR=out node main.ts
@@ -23,4 +23,4 @@ const dossier = buildDossier(out, {
   game_path_max_bytes: 1000,
 });
 writeFileSync(join(out, 'dossier.json'), dossier);
-console.log(`Emberledger dossier written: ${dossier.length} bytes`);
+console.log(`Cekih dossier written: ${dossier.length} bytes`);
